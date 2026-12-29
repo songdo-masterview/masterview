@@ -4,10 +4,12 @@ python check_chargers.py         키가 없으면 물어보고(화면에 안 보
 python check_chargers.py --test  인터넷 없이 자체 점검
 """
 import getpass
+import http.client
 import io
 import os
 import re
 import sys
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -39,6 +41,20 @@ def reason(e):
     return f"{e} ({m[1] if m else '공공데이터 오류 형식이 아님'})"
 
 
+def get(url, timeout=20):
+    """해외(GitHub)에서는 연결이 자주 끊겨 세 번까지 시도한다. 사이트가 거부한 응답(HTTPError)은 다시 묻지 않는다."""
+    for left in (2, 1, 0):
+        try:
+            with urllib.request.urlopen(url, timeout=timeout) as res:
+                return res.read()
+        except urllib.error.HTTPError:
+            raise
+        except (OSError, http.client.HTTPException):
+            if not left:
+                raise
+            time.sleep(2)
+
+
 def danji(row):
     m = re.search(r"컨벤시아대로\s*274번길\s*(\d+)", row.get("addr", ""))
     if m and m[1] in DANJI:
@@ -64,8 +80,7 @@ def fetch(key):
             "serviceKey": urllib.parse.unquote(key),  # 인코딩/디코딩 키 둘 다 받는다
             "pageNo": page, "numOfRows": PAGE_SIZE, "zcode": "28", "zscode": "28185",
         })
-        with urllib.request.urlopen(f"{URL}?{query}", timeout=60) as res:
-            got, total = parse(res.read())
+        got, total = parse(get(f"{URL}?{query}", 30))
         rows += got
         if not got or len(rows) >= total:
             return rows
@@ -109,6 +124,25 @@ def test():
     err = lambda body: urllib.error.HTTPError("u?serviceKey=비밀", 403, "Forbidden", {}, io.BytesIO(body))
     assert reason(err(b"<errMsg>SERVICE_KEY_IS_NOT_REGISTERED_ERROR</errMsg>")).endswith("(SERVICE_KEY_IS_NOT_REGISTERED_ERROR)")
     assert "아님" in reason(err(b"<html>")) and "비밀" not in reason(err(b""))
+    real, tries, pause = urllib.request.urlopen, [], time.sleep
+    def flaky(url, timeout):
+        tries.append(url)
+        if url == "403":
+            raise err(b"")
+        if len(tries) < 3:
+            raise http.client.RemoteDisconnected("끊김")
+        return io.BytesIO(b"ok")
+    urllib.request.urlopen, time.sleep = flaky, lambda s: None
+    try:
+        assert get("u") == b"ok" and len(tries) == 3
+        tries.clear()
+        try:
+            get("403")
+            raise AssertionError("거부 응답을 통과시킴")
+        except urllib.error.HTTPError:
+            assert len(tries) == 1
+    finally:
+        urllib.request.urlopen, time.sleep = real, pause
     print("자체 점검 통과")
 
 

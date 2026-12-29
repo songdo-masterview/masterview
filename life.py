@@ -9,11 +9,10 @@ import re
 import sys
 import time
 import urllib.parse
-import urllib.request
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from check_chargers import api_key, parse, reason
+from check_chargers import api_key, get, parse, reason
 
 SITE = Path(__file__).with_name("site")
 HOME = 37.3835, 126.6315  # 세 단지의 가운데
@@ -27,8 +26,7 @@ SKY = {"1": "맑음", "3": "구름 많음", "4": "흐림"}
 def call(path, **params):
     query = urllib.parse.urlencode({"serviceKey": api_key(),
                                     "pageNo": 1, "numOfRows": 2000, **params})
-    with urllib.request.urlopen(f"https://apis.data.go.kr/{path}?{query}", timeout=30) as res:
-        rows, _ = parse(res.read())
+    rows, _ = parse(get(f"https://apis.data.go.kr/{path}?{query}"))
     if not rows:
         raise RuntimeError("응답이 비어 있음")
     return rows
@@ -140,8 +138,7 @@ def month_fees(code, ym):
         query = urllib.parse.urlencode({"serviceKey": api_key(),
                                         "kaptCode": code, "searchDate": ym})
         url = f"https://apis.data.go.kr/1613000/AptIndvdlzManageCostServiceV3/getHsmp{op}CostInfoV3?{query}"
-        with urllib.request.urlopen(url, timeout=30) as res:
-            out[name] = build_fee(json.load(res))
+        out[name] = build_fee(json.loads(get(url)))
         if out[name] is None:
             return None
     return out
