@@ -1,0 +1,4 @@
+{
+  "regions": ["icn1"],
+  "functions": { "api/data.py": { "maxDuration": 60, "excludeFiles": "site/**" } }
+}

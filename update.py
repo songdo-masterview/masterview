@@ -2,9 +2,10 @@
 
 python update.py          한 번 조회
 python update.py --serve  5분마다 조회하면서 http://localhost:8321 에 화면을 띄운다
-python update.py --publish  GitHub에서 5분마다 실행. 공개 중인 자료를 이어받아 한 번 갱신한다
+python update.py --publish  GitHub에서 하루 한 번 실행. 공개 중인 자료를 이어받아 한 번 갱신한다
 python update.py --test   인터넷 없이 자체 점검
 """
+import io
 import json
 import os
 import re
@@ -14,10 +15,13 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from types import SimpleNamespace
 
 import life
 from check_chargers import DANJI, api_key, danji, fetch, reason
@@ -33,10 +37,11 @@ BUS_STOPS = {"ICB364000578", "ICB364000561", "ICB364000695", "ICB364000697", "IC
 # 3002번은 경기도 버스라 경기도 자료로 따로 받는다. 국토교통부 자료의 3002번은 지나간 뒤에도 남아 있어 쓰지 않는다
 GG_URL = "https://apis.data.go.kr/6410000/busarrivalservice/v2/getBusArrivalListv2"
 GG_STOPS = {"ICB364000441": "164000441", "ICB364000442": "164000442"}
-# shortcut: 하루 10,000번(경기도는 1,000번) 한도라 정류소마다 1분에 한 번만 조회한다. 공개 전에 트래픽 증설을 신청한다.
-BUS_CACHE_SEC = 60
+# 24시간 내내 봐도 한도 안쪽: 9곳 x 960번 = 8,640 (한도 10,000), 3002번 2곳 x 480번 = 960 (한도 1,000)
+# shortcut: 서버가 한 대일 때의 계산이다. 이용자가 늘어 여러 대가 뜨면 경기도 한도 증설을 신청한다
+BUS_SEC, GG_SEC = 90, 180
 GONE_SEC = 20  # 지나간 버스가 8~19초인 채 몇 분씩 남는다 (2026-12-29 차량번호로 6분 추적). 카카오맵도 이런 버스는 뺀다
-bus_cache, bus_lock = {}, threading.Lock()
+memo, locks = {}, defaultdict(threading.Lock)
 
 
 def parse_bus(text):
@@ -67,26 +72,34 @@ def ask(url, **params):
         return res.read()
 
 
+def cached(name, sec, job):
+    """(값, 새로 받을 시각). 실패하면 지난 값(없으면 None)을 두고, 실패도 기억해 하루 한도를 아낀다."""
+    with locks[name]:
+        value, until = memo.get(name, (None, 0))
+        if time.time() >= until:
+            try:
+                value, keep = job(), sec
+            except Exception as e:
+                print(name, "조회 실패:", reason(e), flush=True)
+                keep = min(sec, 300)
+            memo[name] = value, time.time() + keep
+        return memo[name]
+
+
 def bus(stop):
-    """(HTTP 상태, 응답). 실패도 1분 기억해 하루 한도를 아낀다."""
-    with bus_lock:
-        at, result = bus_cache.get(stop, (0, None))
-        if result and time.time() - at < BUS_CACHE_SEC:
-            return result
-        try:
-            buses = parse_bus(ask(BUS_URL, _type="json", pageNo=1, numOfRows=50, cityCode=23, nodeId=stop))
-            if stop in GG_STOPS:
-                try:
-                    buses = sorted(buses + parse_3002(ask(GG_URL, format="json", stationId=GG_STOPS[stop])),
-                                   key=lambda b: b["sec"])
-                except (OSError, RuntimeError, KeyError, ValueError) as e:
-                    print("3002번 조회 실패, 인천 버스만 보냄:", e, flush=True)
-            result = 200, {"updated": int(time.time() * 1000), "buses": buses}
-        except (OSError, RuntimeError, KeyError, ValueError) as e:
-            print("버스 조회 실패:", e, flush=True)
-            result = 502, {"error": "버스 도착 정보를 받지 못함"}
-        bus_cache[stop] = time.time(), result
-        return result
+    """(응답, 새로 받을 시각). 받지 못하면 응답이 None이다."""
+    stamp = lambda buses: {"updated": int(time.time() * 1000), "buses": buses}
+    got, until = cached(stop, BUS_SEC, lambda: stamp(parse_bus(
+        ask(BUS_URL, _type="json", pageNo=1, numOfRows=50, cityCode=23, nodeId=stop))))
+    if not got or stop not in GG_STOPS:
+        return got, until
+    gg, _ = cached("3002 " + stop, GG_SEC, lambda: stamp(parse_3002(ask(GG_URL, format="json", stationId=GG_STOPS[stop]))))
+    if not gg or time.time() - gg["updated"] / 1000 > 2 * GG_SEC:
+        return got, until
+    # 화면은 updated부터 지난 시간을 빼므로, 받은 때가 다른 3002번은 그 차이만큼 맞춰 준다
+    late = round((gg["updated"] - got["updated"]) / 1000)
+    extra = [{**b, "sec": b["sec"] + late} for b in gg["buses"]]
+    return {**got, "buses": sorted(got["buses"] + extra, key=lambda b: b["sec"])}, until
 
 
 class Handler(SimpleHTTPRequestHandler):
@@ -94,7 +107,9 @@ class Handler(SimpleHTTPRequestHandler):
         if not self.path.startswith("/bus/"):
             return super().do_GET()
         stop = self.path.removeprefix("/bus/")
-        status, body = bus(stop) if stop in BUS_STOPS else (404, {"error": "없는 정류소"})
+        body, _ = bus(stop) if stop in BUS_STOPS else (None, 0)
+        status = 200 if body else 502 if stop in BUS_STOPS else 404
+        body = body or {"error": "버스 도착 정보를 받지 못함"}
         body = json.dumps(body, ensure_ascii=False).encode()
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
@@ -132,8 +147,12 @@ def build(rows, now):
             "danji": {n: sorted(s.values(), key=lambda x: -len(x["chargers"])) for n, s in out.items()}}
 
 
+def chargers():
+    return build(fetch(api_key()), datetime.now().astimezone())
+
+
 def update():
-    data = build(fetch(api_key()), datetime.now().astimezone())
+    data = chargers()
     tmp = OUT.with_suffix(".tmp")
     tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
     tmp.replace(OUT)
@@ -175,6 +194,52 @@ def publish():
     once()
 
 
+def test_server(tago, gg):
+    """저장, 동시 요청, 실패, 한도, 서울 서버의 응답을 시계와 공공 API를 흉내 내 본다."""
+    from api import data
+    me = data.update  # 이 파일을 직접 실행하면 서버가 쓰는 update와 따로 떠 있다
+    assert set(re.findall(r"ICB\d+", (SITE / "index.html").read_text(encoding="utf-8"))) == BUS_STOPS, "화면과 정류소가 다름"
+    assert len(BUS_STOPS) * 86400 / BUS_SEC < 10000 and len(GG_STOPS) * 86400 / GG_SEC < 1000
+    clock, asked, down, real = [1e9], [], [], (me.time, me.ask)
+    def ask(url, **params):
+        asked.append("gg" if url == GG_URL else "tago")
+        real[0].sleep(.05)
+        if down:
+            raise OSError("끊김")
+        return gg if url == GG_URL else tago
+    me.time, me.ask = SimpleNamespace(time=lambda: clock[0]), ask
+    try:
+        stop, secs = "ICB364000441", lambda got: [(b["route"], b["sec"]) for b in got[0]["buses"]]
+        with ThreadPoolExecutor(9) as pool:
+            got = list(pool.map(me.bus, [stop] * 9))
+        assert sorted(asked) == ["gg", "tago"] and secs(got[0]) == [("58", 500), ("3002", 695)], "동시 요청이 여러 번 조회됨"
+        clock[0] += 100
+        assert secs(me.bus(stop)) == [("58", 500), ("3002", 595)] and asked[2:] == ["tago"]
+        down.append(1)
+        clock[0] += 100
+        assert me.bus(stop)[0]["updated"] == (clock[0] - 100) * 1000 and me.bus(stop) and len(asked) == 5, "실패를 기억하지 않음"
+        clock[0] += 400
+        assert secs(me.bus(stop)) == [("58", 500)], "오래된 3002번을 보냄"
+        assert me.bus("ICB364000578")[0] is None
+
+        def get(query):
+            h = data.handler.__new__(data.handler)
+            h.path, h.wfile, h.request_version, h.requestline, h.log_message = "/api/data?" + query, io.BytesIO(), "HTTP/1.1", "", lambda *a: None
+            h.do_GET()
+            return h.wfile.getvalue().decode()
+        before = len(asked)
+        for bad in ("", "name=x", "name=ICB999", f"name={stop}&t=1", f"t=1&name={stop}"):
+            assert " 404 " in get(bad) and "no-store" in get(bad)
+        assert len(asked) == before
+        assert " 502 " in get("name=ICB364000578") and "no-store" in get("name=ICB364000578")
+        down.clear()
+        clock[0] += 100
+        ok = get("name=" + stop)
+        assert " 200 " in ok and "s-maxage=" in ok and "Allow-Origin: *" in ok
+    finally:
+        me.time, me.ask = real
+
+
 def test():
     def row(bunji, stat, **kw):
         return {"statId": "A" + bunji, "statNm": "x", "busiNm": "회사", "chgerId": "01", "output": "7",
@@ -212,6 +277,7 @@ def test():
             raise AssertionError("경기 버스 오류 응답을 통과시킴")
         except RuntimeError:
             pass
+    test_server(reply({"item": [late]}), gg(row))
     print("자체 점검 통과")
 
 
