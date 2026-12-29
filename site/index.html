@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>마스터뷰 생활정보</title>
+<link rel="icon" href="data:,">
+<style>
+:root {
+  color-scheme: light; /* 기기 설정과 상관없이 밝게 시작하고, 버튼으로만 바꾼다 */
+  --wall: #fff; --ink: #1c2a30; --soft: #52636b;
+  --floor: #35525a; --paint: #f4f7f6; --free: #8fe3b4; --sign: #ffcb2e; --sign-ink: #1c2a30;
+}
+:root.dark { color-scheme: dark; --wall: #17242a; --ink: #edf2f3; --soft: #a9bac1; --floor: #2b454d; }
+* { box-sizing: border-box; margin: 0; }
+body {
+  background: var(--wall); color: var(--ink);
+  font: 1rem/1.5 "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif;
+  word-break: keep-all;
+}
+main { max-width: 40rem; margin: auto; padding: 1rem 1rem 3rem; }
+
+.signs { border: 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: .5rem; }
+.signs label { position: relative; cursor: pointer; }
+.signs input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.signs span {
+  display: block; padding: .6rem 0; text-align: center; font-size: 1.125rem; font-weight: 700; line-height: 1.25;
+  border: 2px solid var(--soft); border-radius: 4px;
+}
+.signs small { display: block; font-size: .8125rem; font-weight: 400; }
+.signs input:checked + span { background: var(--sign); border-color: var(--sign); color: var(--sign-ink); }
+.signs input:focus-visible + span { outline: 3px solid var(--ink); outline-offset: 2px; }
+
+h1 { font-size: 2.25rem; line-height: 1.2; letter-spacing: -.03em; padding-top: 1rem; }
+.sum { font-size: 1.0625rem; margin-top: .25rem; }
+.time { color: var(--soft); font-size: .9375rem; }
+.warn { margin-top: 1rem; padding: .75rem 1rem; background: var(--sign); color: var(--sign-ink); border-radius: 4px; }
+
+.key { display: flex; flex-wrap: wrap; gap: .25rem 1rem; list-style: none; padding: 0; margin: 1.5rem 0 .75rem; font-size: .9375rem; }
+.key li { display: flex; align-items: center; gap: .4rem; }
+.key .bay { width: 1.25rem; height: 1.75rem; border-width: 2px; border-bottom: 0; background-color: var(--floor); }
+.key .free { background-color: var(--free); }
+
+section { background: var(--floor); color: var(--paint); border-radius: 4px; padding: 1rem; margin-bottom: .75rem; }
+.head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 0 1rem; }
+h2 { font-size: 1.1875rem; }
+.count { font-size: 1.1875rem; font-weight: 700; white-space: nowrap; }
+.place { font-size: .9375rem; }
+.bays { list-style: none; padding: 0; margin-top: .875rem; display: grid; grid-template-columns: repeat(auto-fill, 2.75rem); row-gap: .75rem; }
+.bay {
+  position: relative; height: 4rem; margin-right: -2px; border: 2px solid var(--paint); border-bottom: 0;
+  display: grid; place-items: end center; font-weight: 700; font-size: .9375rem;
+}
+.bay.free { background: var(--free); color: #1c2a30; }
+.bay.unknown { background: repeating-linear-gradient(-45deg, var(--sign) 0 5px, var(--floor) 5px 10px); }
+.bay.unknown b { background: var(--floor); padding: 0 .25rem; }
+.bay svg { position: absolute; top: 12%; left: 22%; width: 56%; height: 58%; }
+.key svg { top: 10%; height: 80%; }
+.stale .bay.free { background: none; color: inherit; }
+
+[hidden] { display: none !important; }
+.menu { display: flex; margin-bottom: 1rem; border-bottom: 2px solid var(--soft); }
+.menu a {
+  flex: 1 1 auto; padding: .625rem 0; margin-bottom: -2px; text-align: center; font-size: 1.0625rem;
+  color: var(--soft); text-decoration: none; border-bottom: 5px solid transparent;
+}
+.menu a[aria-current] { color: var(--ink); font-weight: 700; border-color: var(--ink); }
+.ride > p { color: var(--soft); font-size: .9375rem; }
+a:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+.stop h3 { font-size: 1.0625rem; }
+.stop .place { color: var(--soft); }
+.stop > :not(h2) { margin-left: .75rem; margin-right: .75rem; }
+.kakao { display: inline-block; padding: .5rem 0; color: inherit; font-weight: 700; text-underline-offset: .3em; }
+.buses { list-style: none; padding: 0; margin-top: .25rem; }
+.buses li { display: grid; grid-template-columns: 4.5rem 5.25rem 1fr; align-items: baseline; padding: .25rem 0; }
+.buses b { font-size: 1.125rem; }
+.buses strong { font-size: 1.25rem; }
+.buses span { font-size: .9375rem; }
+.buses .none { grid-column: 2 / -1; color: var(--soft); }
+.ride .group { margin-top: 2rem; padding-bottom: .375rem; font-size: 1.5rem; letter-spacing: -.02em; border-bottom: 2px solid var(--soft); }
+.row { display: grid; grid-template-columns: 1fr auto; gap: 0 1rem; align-items: center; padding: .75rem 0; border-bottom: 1px solid var(--soft); }
+.row h3 { font-size: 1.125rem; }
+.row p { font-size: .9375rem; }
+.row .call { padding: .625rem .875rem; border: 2px solid var(--soft); border-radius: 4px; color: inherit; font-weight: 700; text-decoration: none; }
+.area { display: flex; align-items: center; gap: .75rem; margin-top: 1rem; font-weight: 700; }
+.area select { padding: .5rem .75rem; font: inherit; color: inherit; background: var(--wall); border: 2px solid var(--soft); border-radius: 4px; }
+.area select:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+.row > strong { font-size: 1.25rem; }
+#kind span { font-size: 1.0625rem; }
+#clinics { margin: 1rem 0; border-top: 2px solid var(--soft); }
+#fList { margin: 1rem 0; border-top: 2px solid var(--soft); }
+.sky { list-style: none; padding: 0; }
+.sky li { display: grid; grid-template-columns: 6.25rem 4.25rem 1fr auto; padding: .375rem 0; border-bottom: 1px solid var(--soft); }
+/* 두 방향을 색으로 가른다. 흰 글씨 대비는 둘 다 4.5:1 이상 */
+.train, .stop { --way: #1f5fa8; margin-top: 1rem; padding-bottom: .75rem; border: 2px solid var(--way); border-radius: 4px; }
+.train + .train, .stop.out { --way: #b3420f; }
+.train h2, .stop h2 { padding: .5rem .875rem; margin-bottom: .5rem; background: var(--way); color: #fff; }
+.train p { padding: 0 .875rem; }
+.train strong { font-size: 1.5rem; letter-spacing: -.02em; }
+.top { display: flex; justify-content: space-between; align-items: center; margin-bottom: .25rem; font-weight: 700; }
+.top button { padding: .5rem .75rem; font: inherit; font-size: .9375rem; color: inherit; background: none; border: 2px solid var(--soft); border-radius: 4px; cursor: pointer; }
+.top button:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+</style>
+<script>try { if (localStorage.getItem("dark")) document.documentElement.classList.add("dark"); } catch {}</script>
+</head>
+<body>
+<main>
+  <div class="top"><span>마스터뷰 생활정보</span><button type="button" id="dark">어둡게 보기</button></div>
+  <nav class="menu" aria-label="메뉴"><a href="#charge">충전기</a><a href="#bus">버스</a><a href="#subway">지하철</a><a href="#clinic">병원</a><a href="#weather">날씨</a><a href="#fee">관리비</a></nav>
+  <fieldset class="signs" aria-label="단지 선택">
+    <label><input type="radio" name="danji" value="1단지"><span>1단지<small>21블럭</small></span></label>
+    <label><input type="radio" name="danji" value="2단지"><span>2단지<small>22블럭</small></span></label>
+    <label><input type="radio" name="danji" value="3단지"><span>3단지<small>23-1블럭</small></span></label>
+  </fieldset>
+  <div data-view="charge">
+  <div aria-live="polite">
+    <h1 id="title">불러오는 중</h1>
+    <p class="sum" id="sum"></p>
+  </div>
+  <p class="time" id="time"></p>
+  <p class="warn" id="warn" hidden></p>
+  <div id="board" hidden>
+    <ul class="key">
+      <li><i class="bay free"></i>비어 있음</li>
+      <li><i class="bay busy"></i>충전 중</li>
+      <li><i class="bay unknown"></i>상태 확인 안 됨</li>
+    </ul>
+    <div id="list"></div>
+  </div>
+  </div>
+  <div class="ride" data-view="bus" hidden>
+    <h1 id="busTitle">버스 정류장</h1>
+    <p>다른 단지 정류장은 위에서 단지를 바꾸면 나옵니다.</p>
+    <p>국토교통부와 경기도 실시간 자료이며 1~2분마다 새로 받습니다.</p>
+    <div id="stops"></div>
+  </div>
+  <div class="ride" data-view="subway" hidden>
+    <h1>인천대입구역</h1>
+    <p id="day">시간표를 불러오는 중</p>
+    <div id="trains"></div>
+  </div>
+  <div class="ride" data-view="clinic" hidden>
+    <fieldset class="signs" id="kind" aria-label="병원 종류 선택">
+      <label><input type="radio" name="kind" value="er" checked><span>응급실</span></label>
+      <label><input type="radio" name="kind" value="baby"><span>어린이병원</span></label>
+      <label><input type="radio" name="kind" value="pharmacy"><span>약국</span></label>
+    </fieldset>
+    <h1 id="cTitle">가까운 응급실</h1>
+    <p>가기 전에 전화로 확인하세요. 위급하면 119에 전화하세요.</p>
+    <div id="clinics"></div>
+    <p>국립중앙의료원 자료이며, 거리는 단지에서 잰 직선거리입니다.</p>
+  </div>
+  <div class="ride" data-view="weather" hidden>
+    <h1 id="wTitle">송도 날씨</h1>
+    <p id="wNow">날씨를 불러오는 중</p>
+    <div id="wList"></div>
+    <p>기상청 자료입니다.</p>
+  </div>
+  <div class="ride" data-view="fee" hidden>
+    <h1 id="fTitle">관리비</h1>
+    <p id="fSum">관리비를 불러오는 중</p>
+    <label class="area">우리 집 전용면적
+      <select id="area"><option value="72.59">72㎡</option><option value="84.94" selected>84㎡</option><option value="125.51">125㎡</option><option value="148">148㎡</option><option value="196.04">196㎡</option></select>
+    </label>
+    <div id="fList"></div>
+    <p>단지 전체 요금을 면적으로 나눈 평균이며, 우리 집 고지서 금액과 다릅니다. 복도와 승강기 같은 공용 요금도 들어 있습니다.</p>
+    <p>가스는 공개된 금액이 없습니다. 가스 회사 고지서나 앱에서 확인하세요.</p>
+    <p>국토교통부 K-apt 자료이며 한두 달 늦게 올라옵니다.</p>
+  </div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const LABEL = { free: "비어 있음", busy: "충전 중", unknown: "상태 확인 안 됨" };
+const CAR = '<svg viewBox="0 0 24 36" aria-hidden="true"><rect x="2" y="1" width="20" height="34" rx="6" fill="#f4f7f6"/><path d="M5 11q7-4 14 0l-2 5H7zM7 27h10l1 4H6z" fill="#35525a"/></svg>';
+const STALE_MIN = 20;
+// [정류소 번호, 조회용 ID, 이름, 방면, 노선] 2026-12-29 확인
+const STOPS = {
+  "1단지": [
+    ["38578", "ICB364000578", "마스터뷰 21단지", "인천대입구역 방면", "58, 4403, 순환42, 순환46"],
+    ["38561", "ICB364000561", "더샵송도프라임뷰 20단지", "예송중학교 방면", "58, 4403, 순환42, 순환46"]],
+  "2단지": [
+    ["38693", "ICB364000695", "마스터뷰 22단지", "인천대입구역 방면", "16-1, 4401"],
+    ["38695", "ICB364000697", "마스터뷰 22단지", "예송중학교 방면", "16-1, 4401"],
+    ["38712", "ICB364000714", "마스터뷰 22단지 (2202동)", "인천대입구역 방면", "M6464, 순환42"],
+    ["38698", "ICB364000700", "마스터뷰 22단지 (2202동)", "예송중학교 방면", "M6464, 순환42"]],
+  "3단지": [
+    ["38441", "ICB364000441", "마스터뷰 23단지", "인천대입구역 방면", "8, 8A, 16, 3002, 4401, 순환41"],
+    ["38442", "ICB364000442", "마스터뷰 23단지", "인천대 방면", "8, 16, 3002, 4401, 순환41, 연수01"],
+    ["38692", "ICB364000694", "마스터뷰 23단지 (정문)", "인천대입구역 방면", "16-1"]],
+};
+let data = null, failed = false, subway = null;
+
+document.querySelectorAll(".key .busy").forEach(e => e.innerHTML = CAR);
+
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;
+  return e;
+}
+const selected = () => document.querySelector("[name=danji]:checked").value;
+const count = (cs, s) => cs.filter(c => c.state === s).length;
+
+function station(s) {
+  const box = el("section"), head = el("div", "head"), bays = el("ul", "bays");
+  head.append(el("h2", "", s.operator), el("p", "count", `${count(s.chargers, "free")}/${s.chargers.length}대 비어 있음`));
+  box.append(head, el("p", "place", [s.place, s.kw.map(k => k + "kW").join(", ")].filter(Boolean).join(", ")));
+  for (const c of s.chargers) {
+    const no = c.no.replace(/^0+(?=.)/, ""), bay = el("li", "bay " + c.state);
+    if (c.state === "busy") bay.innerHTML = CAR;
+    const num = el("b", "", no);
+    num.setAttribute("aria-hidden", "true");
+    bay.setAttribute("aria-label", `${no}번 ${LABEL[c.state]}`);
+    bay.append(num);
+    bays.append(bay);
+  }
+  box.append(bays);
+  return box;
+}
+
+// 공개한 뒤 버스 서버 주소를 넣는다. 예: "https://masterview-bus.아이디.workers.dev/" (마지막 / 포함). 이 PC에서는 update.py가 대신한다
+const BUS_SERVER = "";
+const busBase = ["localhost", "127.0.0.1"].includes(location.hostname) ? "" : BUS_SERVER;
+const busData = {}; // 조회용 ID별 마지막 응답. 실패하면 null
+
+function kakao(q, text) {
+  const a = el("a", "kakao", text);
+  a.href = "https://map.kakao.com/link/search/" + q;
+  a.target = "_blank";
+  a.rel = "noopener";
+  return a;
+}
+
+function drawBus() {
+  $("busTitle").textContent = selected() + " 버스 정류장";
+  $("stops").replaceChildren(...STOPS[selected()].map(([no, id, name, way, routes]) => {
+    const box = el("div", way === "인천대입구역 방면" ? "stop" : "stop out"), got = busData[id];
+    box.append(el("h2", "", way), el("h3", "", name), el("p", "place", "정류소 번호 " + no));
+    const age = got ? (Date.now() - got.updated) / 1000 : 0;
+    if (got === undefined) box.append(el("p", "", "도착 정보를 불러오는 중"));
+    else if (!got || age > 180) box.append(el("p", "", "도착 정보를 받지 못했습니다. 1분마다 다시 불러옵니다."), kakao(no, "카카오맵에서 대신 보기"));
+    else {
+      const coming = got.buses.map(b => ({ ...b, sec: b.sec - age })).filter(b => b.sec > -30);
+      const names = [...new Set([...coming.map(b => b.route), ...routes.split(", ")])], list = el("ul", "buses");
+      for (const route of names) {
+        const [a, b] = coming.filter(x => x.route === route), li = el("li");
+        const when = x => x.sec < 60 ? "곧 도착" : Math.floor(x.sec / 60) + "분";
+        li.append(el("b", "", route));
+        if (a) li.append(el("strong", "", when(a)), el("span", "", `${a.left}정거장 전${b ? `, 다음 ${when(b)}` : ""}`));
+        else li.append(el("span", "none", "도착 정보 없음"));
+        list.append(li);
+      }
+      box.append(list);
+    }
+    return box;
+  }));
+}
+
+async function loadBus() {
+  if (document.hidden || $("busTitle").parentElement.hidden) return; // 버스 메뉴를 볼 때만 조회한다
+  await Promise.all(STOPS[selected()].map(async ([, id]) => {
+    try {
+      const res = await fetch(busBase + "bus/" + id, { cache: "no-store" });
+      if (!res.ok) throw new Error(res.status);
+      busData[id] = await res.json();
+    } catch { busData[id] ??= null; }
+  }));
+  drawBus();
+}
+
+const life = {}; // weather, beds, clinics, fees. 받지 못하면 null
+const DAYS = ["일", "월", "화", "수", "목", "금", "토"];
+const minOf = t => Number(t.slice(0, 2)) * 60 + Number(t.slice(2));
+
+const clock = t => t === "2400" ? "자정" : `${t.slice(0, 2) % 24}시${t.slice(2) === "00" ? "" : " " + t.slice(2) + "분"}`;
+const slotOf = (time, holidays, kst) => time[holidays.includes(kst.toISOString().slice(0, 10)) ? 7 : (kst.getUTCDay() + 6) % 7];
+
+// time은 월~일, 공휴일 순서. 자정을 넘겨 여는 곳은 전날 칸도 본다.
+function openNow(time, holidays, now) {
+  const kst = new Date(now.getTime() + 9 * 3600e3), min = kst.getUTCHours() * 60 + kst.getUTCMinutes();
+  for (const back of [0, 1]) {
+    const slot = slotOf(time, holidays, new Date(kst - back * 86400e3));
+    if (!slot) continue;
+    const start = minOf(slot[0]), end = minOf(slot[1]) + (minOf(slot[1]) <= start ? 1440 : 0), at = min + back * 1440;
+    if (at >= start && at < end) return end - start >= 1439 ? "24시간" : clock(slot[1]) + "까지";
+  }
+  return "";
+}
+
+function clinicRow(p, ...lines) {
+  const row = el("div", "row"), info = el("div");
+  info.append(el("h3", "", p.name), ...lines.filter(Boolean).map(t => el("p", "", t)));
+  row.append(info);
+  if (p.tel) {
+    const a = el("a", "call", "전화");
+    a.href = "tel:" + p.tel;
+    a.setAttribute("aria-label", `${p.name} 전화 ${p.tel}`);
+    row.append(a);
+  }
+  return row;
+}
+
+function drawClinics() {
+  const c = life.clinics, now = new Date(), kind = document.querySelector("[name=kind]:checked").value;
+  $("cTitle").textContent = { er: "가까운 응급실", baby: "달빛어린이병원", pharmacy: "지금 여는 약국" }[kind];
+  if (!c) return $("clinics").replaceChildren(el("p", "", c === null ? "병원 정보를 아직 받지 못했습니다. 1분마다 다시 불러옵니다." : "불러오는 중"));
+  const holidays = subway ? subway.holidays : [];
+  const fresh = life.beds && Date.now() - life.beds.updated < STALE_MIN * 60000;
+  const rows = {
+    er: () => c.er.map(p => {
+      const b = fresh && life.beds.beds[p.id], at = b && b.at.length >= 12 ? ` (${b.at.slice(8, 10)}:${b.at.slice(10, 12)} 병원 입력)` : "";
+      return clinicRow(p, (b ? (b.free > 0 ? `빈 병상 ${b.free}개` : "빈 병상 없음") + at : "병상 정보 없음"), p.km + "km");
+    }),
+    baby: () => c.baby.map(p => {
+      // 이 자료에는 달빛 진료(밤·휴일) 시간만 있어서 평일 낮에 닫혔다고 말하면 안 된다
+      const today = slotOf(p.time, holidays, new Date(now.getTime() + 9 * 3600e3)), open = openNow(p.time, holidays, now);
+      return clinicRow(p, open ? `달빛 진료 중, ${open}` : today ? `오늘 달빛 진료 ${clock(today[0])}부터 ${clock(today[1])}까지` : "오늘은 달빛 진료가 없습니다", p.km + "km", p.addr);
+    }),
+    pharmacy: () => {
+      const open = c.pharmacy.map(p => ({ p, until: openNow(p.time, holidays, now) })).filter(x => x.until).slice(0, 10);
+      return open.length ? open.map(({ p, until }) => clinicRow(p, until, p.km + "km", p.addr)) : [el("p", "", "연수구에 지금 여는 약국이 없습니다.")];
+    },
+  };
+  $("clinics").replaceChildren(...rows[kind]());
+}
+
+function drawWeather() {
+  const w = life.weather;
+  if (!w || Date.now() - w.updated > 3 * 3600e3) {
+    $("wTitle").textContent = "송도 날씨";
+    $("wNow").textContent = w === undefined ? "날씨를 불러오는 중" : "날씨 정보를 아직 받지 못했습니다. 1분마다 다시 불러옵니다.";
+    $("wList").replaceChildren();
+    return;
+  }
+  const nowAt = new Date(Date.now() + 9 * 3600e3).toISOString().replace(/[-T:]/g, "").slice(0, 10) + "00";
+  const dayName = d => `${Number(d.slice(6, 8))}일 (${DAYS[new Date(`${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}T00:00Z`).getUTCDay()]})`;
+  const hours = w.hours.filter(h => h.at >= nowAt).slice(0, 12), days = w.days.filter(d => d.date >= nowAt.slice(0, 8));
+  const list = rows => { const ul = el("ul", "sky"); ul.append(...rows.map(cells => { const li = el("li"); li.append(...cells.map((t, i) => el(i === 1 ? "b" : "span", "", t))); return li; })); return ul; };
+  $("wTitle").textContent = `지금 ${w.now.temp}도${w.now.rain ? ", " + w.now.rain : hours[0] ? ", " + hours[0].sky : ""}`;
+  $("wNow").textContent = `습도 ${w.now.hum}%, 바람 초속 ${w.now.wind}m`;
+  $("wList").replaceChildren(
+    el("h2", "group", "시간별"),
+    list(hours.map((h, i) => [`${i && h.at.slice(8, 10) === "00" ? "내일 " : ""}${Number(h.at.slice(8, 10))}시`, h.temp + "도", h.sky, `강수확률 ${h.pop}%`])),
+    el("h2", "group", "날짜별 최저, 최고"),
+    list(days.map(d => [dayName(d.date), `${d.min}도`, `낮 ${d.max}도`, `강수확률 ${d.pop}%`])));
+}
+
+function drawFees() {
+  const f = life.fees && life.fees.danji[selected()];
+  if (!f) {
+    $("fSum").textContent = life.fees === null ? "관리비 정보를 아직 받지 못했습니다. 1분마다 다시 불러옵니다." : "관리비를 불러오는 중";
+    return;
+  }
+  // 100원 단위로 맞춘 뒤 더하고 빼서 화면의 숫자끼리 어긋나지 않게 한다
+  const won = v => Math.round(v / f.area * $("area").value / 100) * 100, names = Object.keys(f.now);
+  const total = m => names.reduce((sum, n) => sum + won(m[n]), 0), m = Number(f.ym.slice(4));
+  const gap = (d, than) => d ? `${than}보다 ${Math.abs(d).toLocaleString()}원 ${d > 0 ? "많음" : "적음"}` : `${than}과 같음`;
+  const versus = pick => [f.prev && gap(pick(f.now) - pick(f.prev), `${m === 1 ? 12 : m - 1}월`), f.year && gap(pick(f.now) - pick(f.year), `작년 ${m}월`)].filter(Boolean);
+  $("fTitle").textContent = `${m}월 평균 ${total(f.now).toLocaleString()}원`;
+  $("fSum").textContent = `${selected()}의 ${names.join(", ")} 요금 합계입니다. ${versus(total).join(", ")}`;
+  $("fList").replaceChildren(...names.map(n => {
+    const row = el("div", "row"), info = el("div");
+    info.append(el("h3", "", n), ...versus(x => won(x[n])).map(t => el("p", "", t)));
+    row.append(info, el("strong", "", won(f.now[n]).toLocaleString() + "원"));
+    return row;
+  }));
+}
+
+async function loadLife() {
+  await Promise.all(["weather", "beds", "clinics", "fees"].map(async name => {
+    try {
+      const res = await fetch(name + ".json", { cache: "no-store" });
+      if (!res.ok) throw new Error(res.status);
+      life[name] = await res.json();
+    } catch { life[name] ??= null; }
+  }));
+  drawClinics();
+  drawWeather();
+  drawFees();
+}
+
+// 새벽 3시 전은 전날 시간표를 쓴다. 자정 넘은 열차는 24시(1440분)부터로 저장돼 있다.
+function nextTrains(table, now) {
+  const kst = new Date(now.getTime() + 9 * 3600e3), day = new Date(kst - 3 * 3600e3);
+  const min = (kst.getUTCHours() + (kst.getUTCHours() < 3 ? 24 : 0)) * 60 + kst.getUTCMinutes();
+  // shortcut: 공휴일은 2027년까지만 들어 있다. 2028년 전에 subway.json에 추가한다.
+  const holiday = [0, 6].includes(day.getUTCDay()) || table.holidays.includes(day.toISOString().slice(0, 10));
+  return { holiday, ways: Object.entries(table[holiday ? "holiday" : "weekday"]).map(([way, times]) =>
+    ({ way, first: times[0][0], next: times.filter(t => t[0] >= min).slice(0, 2).map(([t, dest]) => ({ t, wait: t - min, dest })) })) };
+}
+const hhmm = t => `${String(Math.floor(t / 60) % 24).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}`;
+
+function drawSubway() {
+  if (!subway) return;
+  const { holiday, ways } = nextTrains(subway, new Date());
+  $("day").textContent = `${holiday ? "토요일·공휴일" : "평일"} 시간표 기준입니다. 지연은 반영되지 않습니다.`;
+  $("trains").replaceChildren(...ways.map(({ way, first, next }) => {
+    const box = el("div", "train"), text = t => `${hhmm(t.t)}${t.dest ? ` (${t.dest}행)` : ""}`;
+    box.append(el("h2", "", way + " 방면"));
+    if (next.length) {
+      const p = el("p");
+      p.append(el("strong", "", next[0].wait ? next[0].wait + "분 뒤" : "곧 출발"), " " + text(next[0]));
+      box.append(p, el("p", "", next[1] ? "다음 " + text(next[1]) : "마지막 열차입니다"));
+    } else box.append(el("p", "", `오늘 열차가 끝났습니다. 첫차는 ${hhmm(first)}입니다.`));
+    return box;
+  }));
+}
+
+function draw() {
+  if (!data) {
+    if (failed) {
+      $("title").textContent = "충전기 정보를 불러오지 못했습니다";
+      $("sum").textContent = "인터넷 연결을 확인하세요. 1분마다 다시 불러옵니다.";
+    }
+    return;
+  }
+  const list = data.danji[selected()], all = list.flatMap(s => s.chargers);
+  const at = new Date(data.updated), min = Math.max(0, Math.floor((Date.now() - at) / 60000));
+  const stale = min >= STALE_MIN, free = count(all, "free"), unknown = count(all, "unknown");
+  const clock = at.toLocaleString("ko-KR", { ...(min >= 720 && { month: "long", day: "numeric" }), hour: "numeric", minute: "2-digit" });
+
+  $("title").textContent = stale ? "지금 상태를 알 수 없습니다" : free ? `${free}자리 비어 있습니다` : "빈자리가 없습니다";
+  $("sum").textContent = `전체 ${all.length}대 중 ${count(all, "busy")}대 충전 중` + (unknown ? `, ${unknown}대 확인 안 됨` : "");
+  $("time").textContent = `${clock} 조회` + (min ? ` (${min < 60 ? min + "분" : Math.floor(min / 60) + "시간"} 전)` : " (방금)");
+  $("warn").hidden = !stale;
+  $("warn").textContent = "새 정보를 받지 못하고 있습니다. 아래는 마지막으로 조회한 상태입니다.";
+  $("board").hidden = false;
+  $("board").className = stale ? "stale" : "";
+  $("list").replaceChildren(...list.map(station));
+}
+
+async function load() {
+  try {
+    const res = await fetch("chargers.json", { cache: "no-store" });
+    if (!res.ok) throw new Error(res.status);
+    data = await res.json();
+    failed = false;
+  } catch { failed = true; }
+  draw();
+}
+
+function showView() {
+  const link = [...document.querySelectorAll(".menu a")].find(a => a.hash === location.hash) || document.querySelector(".menu a");
+  const name = link.hash.slice(1);
+  document.querySelectorAll(".menu a").forEach(a => a === link ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
+  document.querySelectorAll("[data-view]").forEach(v => v.hidden = v.dataset.view !== name);
+  document.querySelector(".signs").hidden = !["charge", "bus", "fee"].includes(name); // 나머지는 세 단지가 같다
+  scrollTo(0, 0);
+  loadBus();
+}
+addEventListener("hashchange", showView);
+
+let saved = null;
+try { saved = localStorage.getItem("danji"); } catch {}
+(document.querySelector(`[name=danji][value="${saved}"]`) || document.querySelector("[name=danji]")).checked = true;
+document.querySelector(".signs").addEventListener("change", e => {
+  try { localStorage.setItem("danji", e.target.value); } catch {}
+  draw();
+  drawBus();
+  drawFees();
+  loadBus();
+});
+const root = document.documentElement.classList, nameDark = () => $("dark").textContent = root.contains("dark") ? "밝게 보기" : "어둡게 보기";
+nameDark();
+$("dark").addEventListener("click", () => {
+  const on = root.toggle("dark");
+  nameDark();
+  try { on ? localStorage.setItem("dark", "1") : localStorage.removeItem("dark"); } catch {}
+});
+$("kind").addEventListener("change", drawClinics);
+try { $("area").value = localStorage.getItem("area") || "84.94"; } catch {}
+if (!$("area").value) $("area").value = "84.94";
+$("area").addEventListener("change", e => {
+  try { localStorage.setItem("area", e.target.value); } catch {}
+  drawFees();
+});
+document.addEventListener("visibilitychange", () => { if (!document.hidden) { load(); drawSubway(); loadBus(); loadLife(); } });
+setInterval(load, 60000);
+setInterval(() => { drawSubway(); drawBus(); }, 10000);
+setInterval(() => { loadBus(); loadLife(); }, 60000);
+loadLife();
+load();
+drawBus();
+showView();
+fetch("subway.json").then(r => r.ok ? r.json() : Promise.reject()).then(t => { subway = t; drawSubway(); drawClinics(); })
+  .catch(() => { $("day").textContent = "시간표를 불러오지 못했습니다."; $("trains").append(kakao("인천대입구역", "카카오맵에서 역 보기")); });
+</script>
+</body>
+</html>

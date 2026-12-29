@@ -1,0 +1,19 @@
+# 인증키. 절대 올리지 않는다
+.key
+
+# 받아 온 자료. GitHub에서 5분마다 새로 만든다 (subway.json은 시간표라 올린다)
+site/*.json
+!site/subway.json
+*.tmp
+
+# 이 PC에서만 쓰는 것
+result.txt
+*-design.md
+__pycache__/
+.claude/
+.impeccable/
+
+# 버스 서버 시험용
+.dev.vars
+.wrangler/
+node_modules/
