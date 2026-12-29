@@ -174,8 +174,8 @@ const LABEL = { free: "비어 있음", busy: "충전 중", unknown: "상태 확�
 const CAR = '<svg viewBox="0 0 24 36" aria-hidden="true"><rect x="2" y="1" width="20" height="34" rx="6" fill="#f4f7f6"/><path d="M5 11q7-4 14 0l-2 5H7zM7 27h10l1 4H6z" fill="#35525a"/></svg>';
 const STALE_MIN = 20;
 
-// 서울 서버 주소. 예: "https://이름.vercel.app/" (마지막 / 포함). 이 PC에서는 update.py가 대신한다
-const DATA_SERVER = "";
+// 서울 서버 주소(마지막 / 포함). 이 PC에서는 update.py가 대신한다
+const DATA_SERVER = "https://songdo-masterview.vercel.app/";
 
 // 서버가 안 되면 GitHub에 하루 한 번 저장해 둔 자료를 쓴다. 이미 받은 것(have)이 있으면 그것이 더 새것이다
 async function getData(name, have) {
