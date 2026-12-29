@@ -4,6 +4,7 @@ python check_chargers.py         키가 없으면 물어보고(화면에 안 보
 python check_chargers.py --test  인터넷 없이 자체 점검
 """
 import getpass
+import io
 import os
 import re
 import sys
@@ -28,6 +29,14 @@ def api_key():
     if not key:
         raise RuntimeError("인증키가 없음 (DATA_GO_KR_KEY 또는 .key)")
     return urllib.parse.unquote(key)
+
+
+def reason(e):
+    """기록에 남길 실패 이유. 403이 틀린 키인지 접속 차단인지는 응답 본문에만 나온다."""
+    if not isinstance(e, urllib.error.HTTPError):
+        return str(e)
+    m = re.search(r"<errMsg>(\w+)", e.read(2000).decode(errors="replace"))
+    return f"{e} ({m[1] if m else '공공데이터 오류 형식이 아님'})"
 
 
 def danji(row):
@@ -97,6 +106,9 @@ def test():
         raise AssertionError("오류 응답을 통과시킴")
     except RuntimeError as e:
         assert "30" in str(e)
+    err = lambda body: urllib.error.HTTPError("u?serviceKey=비밀", 403, "Forbidden", {}, io.BytesIO(body))
+    assert reason(err(b"<errMsg>SERVICE_KEY_IS_NOT_REGISTERED_ERROR</errMsg>")).endswith("(SERVICE_KEY_IS_NOT_REGISTERED_ERROR)")
+    assert "아님" in reason(err(b"<html>")) and "비밀" not in reason(err(b""))
     print("자체 점검 통과")
 
 

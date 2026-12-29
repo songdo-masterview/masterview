@@ -13,7 +13,7 @@ import urllib.request
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from check_chargers import api_key, parse
+from check_chargers import api_key, parse, reason
 
 SITE = Path(__file__).with_name("site")
 HOME = 37.3835, 126.6315  # 세 단지의 가운데
@@ -197,7 +197,7 @@ def refresh():
         except Exception as e:
             if old:
                 save(name, {**old, "tried": int(time.time() * 1000)})
-            print(name, "갱신 실패, 지난 정보 유지:", e, flush=True)
+            print(name, "갱신 실패, 지난 정보 유지:", reason(e), flush=True)
 
 
 def test():

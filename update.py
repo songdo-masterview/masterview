@@ -20,7 +20,7 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import life
-from check_chargers import DANJI, api_key, danji, fetch
+from check_chargers import DANJI, api_key, danji, fetch, reason
 
 SITE = Path(__file__).with_name("site")  # .key가 노출되지 않게 이 폴더만 공개한다
 OUT = SITE / "chargers.json"
@@ -144,7 +144,7 @@ def once():
     try:
         update()
     except Exception as e:  # 한 번 실패해도 다음 조회는 계속한다
-        print("갱신 실패, 마지막 정보 유지:", e, flush=True)
+        print("갱신 실패, 마지막 정보 유지:", reason(e), flush=True)
     life.refresh()
 
 
@@ -169,7 +169,8 @@ def restore(base):
 
 
 def publish():
-    api_key()  # 키가 없으면 여기서 멈춘다
+    shaped = re.fullmatch(r"[A-Za-z0-9+/=]{40,}", api_key())  # 키가 없으면 여기서 멈춘다
+    print("인증키 모양:", "맞음" if shaped else "아님", flush=True)
     restore(os.environ["SITE_URL"])
     once()
 

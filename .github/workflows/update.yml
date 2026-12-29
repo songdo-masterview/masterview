@@ -20,7 +20,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
-      - run: python3 update.py --test && python3 life.py --test && node check_bus.mjs
+      - run: python3 check_chargers.py --test && python3 update.py --test && python3 life.py --test && node check_bus.mjs
       - run: SITE_URL="https://$GITHUB_REPOSITORY_OWNER.github.io/${GITHUB_REPOSITORY#*/}" python3 update.py --publish
         env:
           DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
