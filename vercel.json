@@ -1,4 +1,5 @@
 {
   "regions": ["icn1"],
+  "redirects": [{ "source": "/((?!api/).*)", "destination": "https://songdo-masterview.github.io/masterview/", "permanent": false }],
   "functions": { "api/data.py": { "maxDuration": 60, "excludeFiles": "site/**" } }
 }

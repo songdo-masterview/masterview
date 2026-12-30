@@ -2,7 +2,7 @@
 
 python update.py          한 번 조회
 python update.py --serve  5분마다 조회하면서 http://localhost:8321 에 화면을 띄운다
-python update.py --publish  GitHub에서 하루 한 번 실행. 공개 중인 자료를 이어받아 한 번 갱신한다
+python update.py --publish  GitHub에서 하루 네 번 실행. 공개 중인 자료를 이어받아 한 번 갱신한다
 python update.py --test   인터넷 없이 자체 점검
 """
 import io
