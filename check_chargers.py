@@ -26,7 +26,7 @@ STAT = {"1": "통신이상", "2": "사용가능", "3": "충전중", "4": "운영
 
 
 def api_key():
-    """GitHub에서는 비밀값(DATA_GO_KR_KEY), 이 PC에서는 .key 파일을 쓴다. 인코딩/디코딩 키 둘 다 받는다."""
+    """서울 서버에서는 환경변수(DATA_GO_KR_KEY), 이 PC에서는 .key 파일을 쓴다. 인코딩/디코딩 키 둘 다 받는다."""
     key = os.environ.get("DATA_GO_KR_KEY", "").strip() or (KEY_FILE.read_text().strip() if KEY_FILE.exists() else "")
     if not key:
         raise RuntimeError("인증키가 없음 (DATA_GO_KR_KEY 또는 .key)")
@@ -42,7 +42,7 @@ def reason(e):
 
 
 def get(url, timeout=20):
-    """해외(GitHub)에서는 연결이 자주 끊겨 세 번까지 시도한다. 사이트가 거부한 응답(HTTPError)은 다시 묻지 않는다."""
+    """연결이 끊기면 세 번까지 시도한다. 사이트가 거부한 응답(HTTPError)은 다시 묻지 않는다."""
     for left in (2, 1, 0):
         try:
             with urllib.request.urlopen(url, timeout=timeout) as res:

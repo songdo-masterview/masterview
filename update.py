@@ -2,14 +2,16 @@
 
 python update.py          한 번 조회
 python update.py --serve  5분마다 조회하면서 http://localhost:8321 에 화면을 띄운다
-python update.py --publish  GitHub에서 하루 네 번 실행. 공개 중인 자료를 이어받아 한 번 갱신한다
+python update.py --publish  GitHub에서 하루 네 번 실행. 서울 서버의 자료를 예비로 저장한다
 python update.py --test   인터넷 없이 자체 점검
 """
+import contextlib
 import io
 import json
 import os
 import re
 import sys
+import tempfile
 import threading
 import time
 import urllib.error
@@ -24,7 +26,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import life
-from check_chargers import DANJI, api_key, danji, fetch, reason
+from check_chargers import DANJI, api_key, danji, fetch, get, reason
 
 SITE = Path(__file__).with_name("site")  # .key가 노출되지 않게 이 폴더만 공개한다
 OUT = SITE / "chargers.json"
@@ -187,11 +189,29 @@ def restore(base):
         (SITE / f"{name}.json").write_text(text, encoding="utf-8")
 
 
+def collect(get=get):
+    """서울 서버의 자료를 저장하고, 새로 받지 못한 이름을 돌려준다. 해외(GitHub)에서는 공공데이터에 바로 연결되지 않는다."""
+    server = re.search(r'DATA_SERVER = "([^"]+)"', (SITE / "index.html").read_text(encoding="utf-8"))[1]
+    failed = []
+    for name, every in {"chargers": 300, **{n: sec for n, (_, sec) in life.JOBS.items()}}.items():
+        try:
+            data = json.loads(get(f"{server}api/data?name={name}", 60))
+            at = data["updated"]
+            age = time.time() - (datetime.fromisoformat(at).timestamp() if isinstance(at, str) else at / 1000)
+            life.save(name, data)
+            if age > every + 600:  # 서버도 새로 받지 못해 지난 자료를 보낸 것이다
+                raise RuntimeError(f"{age / 3600:.1f}시간 전 자료")
+            print(name, "저장 완료", flush=True)
+        except Exception as e:
+            failed.append(name)
+            print(f"::error::{name} 새로 받지 못함: {reason(e)}", flush=True)
+    return failed
+
+
 def publish():
-    shaped = re.fullmatch(r"[A-Za-z0-9+/=]{40,}", api_key())  # 키가 없으면 여기서 멈춘다
-    print("인증키 모양:", "맞음" if shaped else "아님", flush=True)
     restore(os.environ["SITE_URL"])
-    once()
+    with open(os.environ["GITHUB_OUTPUT"], "a") as out:  # 받은 자료는 공개하고, 실패 표시는 마지막 단계가 한다
+        print("failed=" + " ".join(collect()), file=out)
 
 
 def test_server(tago, gg):
@@ -240,6 +260,21 @@ def test_server(tago, gg):
         me.time, me.ask = real
 
 
+def test_collect():
+    now, old = time.time(), life.SITE
+    replies = {"chargers": {"updated": datetime.now().astimezone().isoformat()}, "weather": {"updated": now * 1000},
+               "beds": {"updated": (now - 7200) * 1000}, "clinics": {"error": "x"}}
+    with tempfile.TemporaryDirectory() as tmp:
+        life.SITE = Path(tmp)
+        try:
+            life.save("fees", {"updated": 1})
+            with contextlib.redirect_stdout(io.StringIO()):  # 일부러 낸 실패가 GitHub 오류로 표시되지 않게 한다
+                assert collect(lambda url, _: json.dumps(replies[url.split("name=")[1]])) == ["beds", "clinics", "fees"]
+            assert life.load("weather") == replies["weather"] and life.load("fees") == {"updated": 1} and not life.load("clinics")
+        finally:
+            life.SITE = old
+
+
 def test():
     def row(bunji, stat, **kw):
         return {"statId": "A" + bunji, "statNm": "x", "busiNm": "회사", "chgerId": "01", "output": "7",
@@ -278,6 +313,7 @@ def test():
         except RuntimeError:
             pass
     test_server(reply({"item": [late]}), gg(row))
+    test_collect()
     print("자체 점검 통과")
 
 

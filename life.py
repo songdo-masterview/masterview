@@ -183,7 +183,7 @@ def due(old, every, now):
 
 
 def refresh():
-    """때가 된 것만 받는다. 시각은 저장된 파일에서 읽으므로 매번 새로 켜지는 GitHub에서도 맞다. 실패하면 지난 자료를 둔다."""
+    """때가 된 것만 받는다. 실패하면 지난 자료를 둔다."""
     for name, (job, every) in JOBS.items():
         old = load(name)
         if not due(old, every, time.time()):

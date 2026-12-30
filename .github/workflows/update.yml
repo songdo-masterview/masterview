@@ -18,13 +18,13 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    outputs:
+      failed: ${{ steps.data.outputs.failed }}
     steps:
       - uses: actions/checkout@v7
       - run: python3 check_chargers.py --test && python3 update.py --test && python3 life.py --test
-      - run: SITE_URL="https://$GITHUB_REPOSITORY_OWNER.github.io/${GITHUB_REPOSITORY#*/}" python3 update.py --publish
-        env:
-          DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
-          TZ: Asia/Seoul  # 날씨 발표 시각과 관리비 달 계산이 한국 시각 기준이다
+      - id: data
+        run: SITE_URL="https://$GITHUB_REPOSITORY_OWNER.github.io/${GITHUB_REPOSITORY#*/}" python3 update.py --publish
       - uses: actions/upload-pages-artifact@v5
         with:
           path: site
@@ -42,3 +42,7 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@v5
+      - if: needs.build.outputs.failed
+        run: |
+          echo "새로 받지 못한 자료: ${{ needs.build.outputs.failed }}"
+          exit 1
